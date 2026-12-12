@@ -1,0 +1,249 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Monde · Météo & Guide</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.css">
+<style>
+:root{--bg:#fff;--fg:#1b1f27;--mut:#657080;--card:#fff;--line:#d9dee6;--ac:#1a73e8}
+@media(prefers-color-scheme:dark){:root{--bg:#10151f;--fg:#eef1f6;--mut:#9aa6b8;--card:#19212e;--line:#2b3547;--ac:#5b9cff}}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--fg)}
+#map{position:absolute;inset:0}
+button,select{font:inherit;cursor:pointer;color:var(--fg)}
+#top{position:absolute;z-index:1000;top:0;left:0;right:0;padding:calc(env(safe-area-inset-top,0px) + 10px) 10px 0;pointer-events:none}
+#top>*{pointer-events:auto}
+.bar{display:flex;gap:6px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:6px;box-shadow:0 2px 10px rgba(0,0,0,.18)}
+.bar input{flex:1;min-width:0;border:0;background:transparent;color:var(--fg);font-size:16px;padding:8px;outline:none}
+.bar select{border:1px solid var(--line);background:var(--bg);border-radius:10px;max-width:92px}
+.go{border:0;background:var(--ac);color:#fff!important;border-radius:10px;padding:0 12px;font-weight:600}
+#res{margin-top:6px;background:var(--card);border:1px solid var(--line);border-radius:14px;max-height:38vh;overflow:auto;display:none}
+#res button,#res p{display:block;width:100%;text-align:left;border:0;border-bottom:1px solid var(--line);background:transparent;padding:11px 12px;margin:0;font-size:14px}
+.chips{display:flex;gap:6px;margin-top:8px}
+.chips button{border:1px solid var(--line);background:var(--card);border-radius:999px;padding:6px 12px;font-size:13px;box-shadow:0 1px 4px rgba(0,0,0,.2)}
+.chips button.on{background:var(--ac);color:#fff;border-color:var(--ac)}
+#fab{position:absolute;z-index:1000;right:10px;bottom:calc(env(safe-area-inset-bottom,0px) + 90px);display:flex;flex-direction:column;gap:10px}
+#fab button{width:50px;height:50px;border-radius:50%;border:1px solid var(--line);background:var(--card);font-size:22px;box-shadow:0 2px 10px rgba(0,0,0,.25)}
+#fab button.on{background:var(--ac);border-color:var(--ac)}
+#info,#sheet{position:absolute;z-index:1000;left:10px;background:var(--card);border:1px solid var(--line);border-radius:14px;box-shadow:0 2px 10px rgba(0,0,0,.18);font-size:14px}
+#info{right:70px;bottom:calc(env(safe-area-inset-bottom,0px) + 10px);padding:10px 12px}
+#info b{display:block}
+#info span,.mut{color:var(--mut);font-size:12px}
+#sheet{display:none;right:10px;bottom:calc(env(safe-area-inset-bottom,0px) + 10px);padding:12px 14px;max-height:48vh;overflow:auto;z-index:1050}
+#sheet h2{margin:0;font-size:20px}
+#sheet .x{position:absolute;right:8px;top:8px;border:0;background:transparent;font-size:20px}
+.big{font-size:38px;font-weight:700;margin:4px 0}
+.m{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin:10px 0;text-align:center;font-size:12px;color:var(--mut)}
+.m b{display:block;color:var(--fg);font-size:14px}
+.d{display:flex;justify-content:space-between;padding:6px 0;border-top:1px solid var(--line);font-size:13px}
+#pan{position:absolute;z-index:1100;inset:0;background:rgba(0,0,0,.5);display:none;align-items:flex-end}
+#pan>div{width:100%;background:var(--card);border-radius:18px 18px 0 0;padding:16px 16px calc(env(safe-area-inset-bottom,0px) + 16px)}
+#pan h2{margin:0 0 8px;font-size:18px}
+#pan p{font-size:14px;line-height:1.45;color:var(--mut);margin:8px 0}
+#pan input{width:100%;border:1px solid var(--line);background:var(--bg);color:var(--fg);border-radius:10px;padding:10px;font-size:16px}
+#pan a{color:var(--ac)}
+.row{display:flex;gap:8px;margin-top:10px}
+.row button{flex:1;padding:11px;border-radius:10px;border:1px solid var(--line);background:var(--bg)}
+</style>
+</head>
+<body>
+<div id="map"></div>
+<div id="top">
+  <div class="bar">
+    <input id="q" type="search" enterkeyhint="search">
+    <button class="go" id="sb"></button>
+    <select id="lg"><option value="fr">Français</option><option value="ln">Lingála</option><option value="sw">Kiswahili</option><option value="lu">Tshiluba</option><option value="kg">Kikongo</option></select>
+  </div>
+  <div id="res"></div>
+  <div class="chips"><button data-b="plan">🗺️ Plan</button><button data-b="relief">⛰️ Relief</button><button data-b="sat">🌐 Satellite</button></div>
+</div>
+<div id="fab"><button id="gps">📍</button><button id="trf">🚦</button></div>
+<div id="info"></div>
+<div id="sheet"></div>
+<div id="pan"><div>
+  <h2 id="pt"></h2>
+  <p id="ptx"></p>
+  <input id="key" placeholder="TomTom API" autocomplete="off" autocapitalize="off" spellcheck="false">
+  <p><a href="https://developer.tomtom.com" target="_blank" rel="noopener">developer.tomtom.com</a> · <a id="gm" href="#" target="_blank" rel="noopener">Google Maps</a></p>
+  <div class="row"><button id="cancel"></button><button class="go" id="save"></button></div>
+</div></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.js"></script>
+<script>
+const $=s=>document.querySelector(s);
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const ls=(k,v)=>{try{if(v===undefined)return localStorage.getItem(k)||"";localStorage.setItem(k,v)}catch(e){}return ""};
+
+/* ===== TRADUCTIONS : modifiez ici. Ce qui manque s’affiche en français. ===== */
+const T={
+fr:{ph:"Pays, ville, rue…",go:"Chercher",me:"Ma position",load:"Chargement…",err:"Impossible de charger. Réessayez.",feel:"Ressentie",hum:"Humidité",wind:"Vent",pres:"Pression",d7:"7 jours",none:"Aucun résultat",trf:"Embouteillages",trfh:"Collez votre clé gratuite TomTom pour voir le trafic (couverture partielle en RDC).",save:"Activer",close:"Fermer",gpsno:"Position refusée ou introuvable.",hint:"Touchez la carte pour voir la météo.",w0:"Ciel dégagé",w1:"Nuageux",w2:"Couvert",w3:"Brouillard",w4:"Bruine",w5:"Pluie",w6:"Orage"},
+ln:{ph:"Mboka, engumba, balabala…",go:"Luka",me:"Esíká nazali",load:"Ezali kokóta…",err:"Ekokani te. Meka lisusu.",feel:"Ezali lokola",hum:"Mai na mopepe",wind:"Mopepe",pres:"Pression",d7:"Mikolo 7",none:"Eloko moko te",trf:"Embouteillage",trfh:"Tia clé ya TomTom (ya ofele) mpo na komona embouteillage.",save:"Kobanda",close:"Kokanga",gpsno:"Esíká ozali emonani te.",hint:"Fina na mapa mpo na komona météo.",w0:"Likolo pɛtɛɛ",w1:"Mampata moke",w2:"Mampata mingi",w3:"Brouillard",w4:"Mbula moke",w5:"Mbula",w6:"Mbula makasi"},
+sw:{ph:"Nchi, mji, barabara…",go:"Tafuta",me:"Mahali nilipo",load:"Inapakia…",err:"Imeshindikana. Jaribu tena.",feel:"Inahisi kama",hum:"Unyevu",wind:"Upepo",pres:"Shinikizo",d7:"Siku 7",none:"Hakuna matokeo",trf:"Msongamano wa magari",trfh:"Weka ufunguo wa TomTom kuona msongamano (huduma si kamili).",save:"Washa",close:"Funga",gpsno:"Mahali pako hapatikani.",hint:"Gusa ramani kuona hali ya hewa.",w0:"Anga safi",w1:"Mawingu kidogo",w2:"Mawingu",w3:"Ukungu",w4:"Manyunyu",w5:"Mvua",w6:"Dhoruba ya radi"},
+lu:{ph:"Ditunga, tshimenga, njila…",me:"Muaba ngidi",wind:"Mpepele",d7:"Matuku 7",close:"Kanga",w0:"Dîba",w5:"Mvula"},
+kg:{ph:"Nsi, mbanza, nzila…",go:"Sosa",wind:"Mpepe",d7:"Bilumbu 7",close:"Kanga",save:"Yantika",w0:"Ntangu",w5:"Mvula"}
+};
+let lang=ls("lg");if(!T[lang])lang="fr";
+const t=k=>(T[lang]&&T[lang][k])||T.fr[k];
+
+if(typeof L==="undefined"){
+  $("#info").textContent="Carte indisponible : vérifiez internet et ouvrez ce fichier avec Chrome.";
+  throw new Error("Leaflet non chargé");
+}
+
+/* ===== Carte du monde ===== */
+const map=L.map("map",{zoomControl:false,minZoom:2,worldCopyJump:true}).setView([8,20],3);
+const BASES={
+ plan:L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:19,attribution:"© OpenStreetMap"}),
+ relief:L.tileLayer("https://tile.opentopomap.org/{z}/{x}/{y}.png",{maxZoom:17,attribution:"© OpenTopoMap, © OpenStreetMap"}),
+ sat:L.layerGroup([
+  L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",{maxZoom:18,attribution:"Esri"}),
+  L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}",{maxZoom:18,maxNativeZoom:17,opacity:.9}),
+  L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}",{maxZoom:18,maxNativeZoom:17})
+ ])
+};
+let base=null;
+function setBase(n){
+  if(base)map.removeLayer(base);
+  base=BASES[n].addTo(map);ls("base",n);
+  document.querySelectorAll(".chips button").forEach(b=>b.classList.toggle("on",b.dataset.b===n));
+}
+document.querySelectorAll(".chips button").forEach(b=>b.onclick=()=>setBase(b.dataset.b));
+setBase(BASES[ls("base")]?ls("base"):"relief");
+
+
+/* ===== Météo ===== */
+const IC=["☀️","⛅","☁️","🌫️","🌦️","🌧️","⛈️"];
+const wi=c=>c<=1?0:c==2?1:c==3?2:c<=48?3:c<=57?4:c<=86?5:6;
+const dirs=["N","NE","E","SE","S","SO","O","NO"];
+let cur=null;
+const sheet=$("#sheet");
+function closeSheet(){sheet.style.display="none";$("#info").style.display="block";cur=null}
+async function showW(p){
+  cur=p;sheet.style.display="block";$("#info").style.display="none";
+  sheet.innerHTML="<p>"+t("load")+"</p>";
+  try{
+    const u="https://api.open-meteo.com/v1/forecast?latitude="+p.lat+"&longitude="+p.lon+"&timezone=auto&forecast_days=7&current=temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,wind_speed_10m,wind_direction_10m,surface_pressure&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,uv_index_max";
+    const r=await fetch(u);if(!r.ok)throw 0;
+    const d=await r.json(),c=d.current,i=wi(c.weather_code),y=d.daily;
+    const days=y.time.map((x,k)=>"<div class='d'><span>"+new Date(x+"T12:00:00").toLocaleDateString(lang=="sw"?"sw":"fr",{weekday:"short",day:"numeric",month:"short"})+"</span><span>"+IC[wi(y.weather_code[k])]+" "+Math.round(y.temperature_2m_min[k])+"° / <b>"+Math.round(y.temperature_2m_max[k])+"°</b></span><span>💧"+y.precipitation_probability_max[k]+"%</span></div>").join("");
+    sheet.innerHTML="<button class='x' id='sx'>✕</button><div class='mut'>"+esc(p.s||"")+"</div><h2>"+esc(p.n)+"</h2><div class='big'>"+Math.round(c.temperature_2m)+"° "+IC[i]+"</div><div>"+t("w"+i)+" · "+t("feel")+" "+Math.round(c.apparent_temperature)+"°</div>"
+     +"<div class='m'><div>💧<b>"+c.relative_humidity_2m+"%</b>"+t("hum")+"</div><div>💨<b>"+Math.round(c.wind_speed_10m)+" km/h "+dirs[Math.round(c.wind_direction_10m/45)%8]+"</b>"+t("wind")+"</div><div>🧭<b>"+Math.round(c.surface_pressure)+" hPa</b>"+t("pres")+"</div><div>☀️<b>UV "+Math.round(y.uv_index_max[0])+"</b></div></div>"
+     +"<b>"+t("d7")+"</b>"+days;
+    $("#sx").onclick=closeSheet;
+  }catch(e){
+    sheet.innerHTML="<button class='x' id='sx'>✕</button><p>"+t("err")+"</p>";$("#sx").onclick=closeSheet;
+  }
+}
+
+/* ===== GPS + nom de la rue ===== */
+let me=null,acc=null,watchId=null,first=true,lastLL=null,lastT=0,hintOn=true;
+function setInfo(b,m){hintOn=false;$("#info").innerHTML=(b?"<b>"+esc(b)+"</b>":"")+"<span>"+esc(m||"")+"</span>"}
+async function streetName(ll){
+  const now=Date.now();
+  if(lastLL&&map.distance(lastLL,ll)<40&&now-lastT<20000)return null;
+  lastLL=ll;lastT=now;
+  try{
+    const a=(await (await fetch("https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=18&accept-language=fr&lat="+ll[0]+"&lon="+ll[1])).json()).address||{};
+    const road=a.road||a.pedestrian||a.footway||"";
+    const zone=[a.suburb||a.neighbourhood||a.quarter,a.city_district||a.city||a.town||a.village].filter(Boolean).join(", ");
+    setInfo("📍 "+(road||t("me")),zone);
+    return{road,zone};
+  }catch(e){return null}
+}
+async function onPos(p){
+  const ll=[p.coords.latitude,p.coords.longitude];
+  if(!me){
+    me=L.circleMarker(ll,{radius:8,color:"#fff",weight:3,fillColor:"#1a73e8",fillOpacity:1}).addTo(map);
+    acc=L.circle(ll,{radius:p.coords.accuracy,weight:1,color:"#1a73e8",fillOpacity:.1}).addTo(map);
+  }else{me.setLatLng(ll);acc.setLatLng(ll);acc.setRadius(p.coords.accuracy)}
+  const f=first;
+  if(f){first=false;map.setView(ll,15)}
+  const s=await streetName(ll);
+  if(f)showW({n:(s&&s.road)||t("me"),s:s&&s.zone?s.zone:"GPS",lat:ll[0],lon:ll[1]});
+}
+function onErr(){$("#gps").classList.remove("on");setInfo("",t("gpsno"))}
+$("#gps").onclick=()=>{
+  if(!navigator.geolocation){setInfo("",t("gpsno"));return}
+  if(me&&watchId!==null){map.setView(me.getLatLng(),15);return}
+  $("#gps").classList.add("on");first=true;
+  watchId=navigator.geolocation.watchPosition(onPos,onErr,{enableHighAccuracy:true,maximumAge:5000,timeout:20000});
+};
+
+/* ===== Recherche (provinces + rues/lieux en RDC) ===== */
+const res=$("#res");
+let pin=null,shape=null;
+function note(x){res.style.display="block";res.innerHTML="<p>"+esc(x)+"</p>"}
+function clearRes(){res.style.display="none";res.innerHTML=""}
+function addBtn(txt,fn){const b=document.createElement("button");b.textContent=txt;b.onclick=fn;res.appendChild(b)}
+async function search(){
+  const q=$("#q").value.trim();if(!q)return;
+  note(t("load"));
+    let d=[];
+  try{d=await (await fetch("https://nominatim.openstreetmap.org/search?format=json&limit=8&accept-language=fr&polygon_geojson=1&q="+encodeURIComponent(q))).json()}catch(e){}
+  if(!d.length){note(t("none"));return}
+  res.innerHTML="";
+  d.forEach(x=>addBtn(x.display_name.split(",").slice(0,3).join(", "),()=>goTo(x)));
+}
+function goTo(x){
+  clearRes();$("#q").blur();
+  if(pin)map.removeLayer(pin);
+  if(shape)map.removeLayer(shape);
+  const ll=[+x.lat,+x.lon],name=x.display_name.split(",").slice(0,2).join(", ");
+  if(x.geojson&&/LineString|Polygon/.test(x.geojson.type))shape=L.geoJSON(x.geojson,{style:{color:"#e8341a",weight:6,fillOpacity:.1}}).addTo(map);
+  pin=L.marker(ll).addTo(map);
+  const o={maxZoom:17,paddingTopLeft:[30,140],paddingBottomRight:[30,Math.round(innerHeight*.5)]};
+  if(x.boundingbox){const b=x.boundingbox.map(Number);map.fitBounds([[b[0],b[2]],[b[1],b[3]]],o)}else map.setView(ll,15);
+  showW({n:name,s:x.type||"",lat:ll[0],lon:ll[1]});
+}
+$("#sb").onclick=search;
+$("#q").addEventListener("keydown",e=>{if(e.key==="Enter")search()});
+async function tapW(ll){
+  clearRes();
+  if(pin)map.removeLayer(pin);
+  pin=L.circleMarker(ll,{radius:6,color:"#fff",weight:2,fillColor:"#1a73e8",fillOpacity:1,interactive:false}).addTo(map);
+  sheet.style.display="block";$("#info").style.display="none";sheet.innerHTML="<p>"+t("load")+"</p>";
+  let n=ll.lat.toFixed(2)+", "+ll.lng.toFixed(2),s="";
+  try{
+    const a=(await (await fetch("https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=10&accept-language=fr&lat="+ll.lat+"&lon="+ll.lng)).json()).address||{};
+    const p=a.city||a.town||a.village||a.municipality||a.county||a.state||"";
+    if(p){n=p;s=[a.state&&a.state!==p?a.state:"",a.country].filter(Boolean).join(", ")}else if(a.country)s=a.country;
+  }catch(e){}
+  showW({n:n,s:s,lat:ll.lat,lon:ll.lng});
+}
+map.on("click",e=>tapW(e.latlng));
+
+/* ===== Embouteillages (TomTom) ===== */
+let tl=null,tErr=false;
+function trafficOff(){if(tl){map.removeLayer(tl);tl=null}$("#trf").classList.remove("on")}
+function trafficOn(){
+  const k=ls("tt");if(!k){openPan();return}
+  tErr=false;
+  tl=L.tileLayer("https://api.tomtom.com/traffic/map/4/tile/flow/relative0/{z}/{x}/{y}.png?key="+encodeURIComponent(k),{opacity:.85,maxZoom:19,maxNativeZoom:18}).addTo(map);
+  tl.on("tileerror",()=>{if(!tErr){tErr=true;setInfo("🚦",t("err"))}});
+  $("#trf").classList.add("on");setInfo("🚦 "+t("trf"),"🟢 🟠 🔴");
+}
+function openPan(){
+  const c=map.getCenter();
+  $("#gm").href="https://www.google.com/maps/@"+c.lat.toFixed(5)+","+c.lng.toFixed(5)+","+map.getZoom()+"z/data=!5m1!1e1";
+  $("#key").value=ls("tt");$("#pan").style.display="flex";
+}
+$("#trf").onclick=()=>{tl?trafficOff():trafficOn()};
+$("#cancel").onclick=()=>{$("#pan").style.display="none"};
+$("#save").onclick=()=>{const k=$("#key").value.trim();if(!k)return;ls("tt",k);$("#pan").style.display="none";trafficOff();trafficOn()};
+
+/* ===== Langue ===== */
+function applyLang(){
+  $("#lg").value=lang;document.documentElement.lang=lang==="lu"||lang==="kg"?"fr":lang;
+  $("#q").placeholder=t("ph");$("#sb").textContent=t("go");
+  $("#pt").textContent="🚦 "+t("trf");$("#ptx").textContent=t("trfh");
+  $("#save").textContent=t("save");$("#cancel").textContent=t("close");
+  if(hintOn)$("#info").innerHTML="<span>"+esc(t("hint"))+"</span>";
+  if(cur)showW(cur);
+}
+$("#lg").onchange=e=>{lang=e.target.value;ls("lg",lang);applyLang()};
+applyLang();
+</script>
+</body>
+  </html>
+  
